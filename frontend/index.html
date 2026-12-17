@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f4ef">
+  <title>Incident Response</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/script.js" defer></script>
+</head>
+<body>
+  <dialog class="access-dialog" id="access-dialog" aria-labelledby="access-heading">
+    <form id="access-form">
+      <h2 id="access-heading">Access this workspace</h2>
+      <p>Enter the shared workspace token to use the incident API. It stays in memory for this tab.</p>
+      <label for="access-token">Workspace token</label>
+      <input id="access-token" name="token" type="password" autocomplete="current-password" required>
+      <p class="access-error" id="access-error" role="alert" hidden></p>
+      <button class="button button-primary" type="submit">Continue</button>
+    </form>
+  </dialog>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <div class="app-shell">
+    <aside class="sidebar" aria-label="Main navigation">
+      <a class="brand" href="#view-incidents" aria-label="Incident Response home">
+        <span class="brand-mark" aria-hidden="true">IR</span>
+        <span><strong>Incident</strong><small>Response</small></span>
+      </a>
+      <div class="workspace-label">WORKSPACE</div>
+      <nav class="nav-list">
+        <button class="nav-item active" data-view="incidents" aria-current="page" aria-controls="view-incidents"><span class="nav-symbol" aria-hidden="true">▤</span> Incidents <span class="nav-count" id="incident-count">0</span></button>
+        <button class="nav-item" data-view="new" aria-controls="view-new"><span class="nav-symbol plus" aria-hidden="true">＋</span> New analysis</button>
+        <button class="nav-item" data-view="patterns" aria-controls="view-patterns"><span class="nav-symbol" aria-hidden="true">⌁</span> Patterns</button>
+      </nav>
+      <div class="sidebar-bottom">
+        <div class="connection-title">Configuration</div>
+        <div class="connection-row"><span class="status-dot" id="hindsight-dot"></span><span>Hindsight Cloud</span><span class="connection-state" id="hindsight-state">Checking</span></div>
+        <div class="connection-row"><span class="status-dot" id="groq-dot"></span><span>Groq</span><span class="connection-state" id="groq-state">Checking</span></div>
+        <p class="sidebar-note">Status shows credential configuration, not live connectivity. Recommendations never change production.</p>
+      </div>
+    </aside>
+
+    <main class="main-area" id="main-content">
+      <header class="topbar">
+        <div class="mobile-brand"><span class="brand-mark" aria-hidden="true">IR</span><strong>Incident Response</strong></div>
+        <div class="breadcrumb"><span>Workspace</span><span class="crumb-slash">/</span><strong id="breadcrumb-current">Incidents</strong></div>
+        <button class="button button-primary top-action" data-view="new">＋ <span>New analysis</span></button>
+      </header>
+
+      <div id="notice" class="notice" role="status" hidden></div>
+
+      <section id="view-incidents" class="view active" aria-labelledby="incidents-heading">
+        <div class="page-heading">
+          <div><div class="eyebrow">OPERATIONS</div><h1 id="incidents-heading">Incidents</h1><p class="subheading">Review deployment failures and what your team learned from them.</p></div>
+          <button class="button button-primary" data-view="new">＋ Analyze logs</button>
+        </div>
+        <div class="toolbar">
+          <label class="searchbox"><span aria-hidden="true">⌕</span><input id="incident-search" type="search" placeholder="Search incidents" aria-label="Search incidents"></label>
+          <label class="filter-control"><span class="visually-hidden">Filter by status</span><select id="incident-status-filter" aria-label="Filter incidents by status"><option value="all">All statuses</option><option value="investigating">Investigating</option><option value="resolved">Resolved</option><option value="unresolved">Unresolved</option></select></label>
+          <span id="incident-summary" class="toolbar-meta">Loading incidents…</span>
+        </div>
+        <div class="table-wrap" id="incident-table-view">
+          <table class="incident-table" aria-label="Incidents">
+            <thead><tr><th>INCIDENT</th><th>PROVIDER</th><th>LIKELY CAUSE</th><th>STATUS</th><th>UPDATED</th></tr></thead>
+            <tbody id="incident-rows"><tr><td colspan="5" class="empty-row">Loading incident history…</td></tr></tbody>
+          </table>
+        </div>
+        <div id="incident-card-list" class="incident-card-list" aria-label="Incidents on small screens"></div>
+      </section>
+
+      <section id="view-new" class="view" aria-labelledby="new-heading">
+        <div class="page-heading compact-heading">
+          <div><div class="eyebrow">INVESTIGATION</div><h1 id="new-heading">Analyze a deployment failure</h1><p class="subheading">Hindsight recalls related incidents before Groq reviews the redacted logs.</p></div>
+        </div>
+        <form id="analysis-form" class="form-panel">
+          <div class="form-grid">
+            <label>Service or repository <input name="service" maxlength="120" placeholder="e.g. payments-api"></label>
+            <label>CI provider <input name="provider" maxlength="80" placeholder="e.g. GitHub Actions"></label>
+            <label>Deployment or build <input name="deployment" maxlength="160" placeholder="e.g. build #1842"></label>
+            <label>Commit SHA <input name="commit_sha" maxlength="120" placeholder="Optional"></label>
+          </div>
+          <label class="logs-label">Failure logs <span>Paste the relevant job output. Secret-like values are redacted before storage and external requests.</span>
+            <textarea name="logs" required minlength="10" maxlength="150000" rows="15" placeholder="Paste CI/CD deployment logs here…"></textarea>
+          </label>
+          <div class="form-footer"><span class="helper-text"><span id="log-character-count">0</span> / 150,000 characters. Review logs for sensitive data before submitting.</span><button class="button button-primary" type="submit" id="analyze-button">Recall history &amp; analyze</button></div>
+        </form>
+      </section>
+
+      <section id="view-detail" class="view" aria-labelledby="detail-title">
+        <div id="incident-detail"></div>
+      </section>
+
+      <section id="view-patterns" class="view" aria-labelledby="patterns-heading">
+        <div class="page-heading compact-heading">
+          <div><div class="eyebrow">TEAM LEARNING</div><h1 id="patterns-heading">Patterns</h1><p class="subheading">Ask Hindsight to synthesize recurring failures, confirmed fixes, and unsuccessful attempts.</p></div>
+        </div>
+        <div class="patterns-panel">
+          <div class="panel-heading"><div><h2>Reflect over incident memory</h2><p>This runs only when you request it. Results come from Hindsight Cloud.</p></div><span class="memory-label"><span class="status-dot" id="patterns-dot"></span> Hindsight</span></div>
+          <label class="logs-label">Question
+            <textarea id="patterns-query" rows="3">What recurring CI/CD failure patterns, confirmed fixes, and failed troubleshooting attempts should the team know about?</textarea>
+          </label>
+          <div class="form-footer"><span class="helper-text">Reflect may take a little longer while it gathers supporting memories.</span><button class="button button-primary" id="reflect-button">Run reflect</button></div>
+          <div id="reflect-result" class="reflect-result" hidden></div>
+        </div>
+      </section>
+      <footer class="app-footer">AI Incident Response Agent <span>·</span> Human-reviewed recommendations</footer>
+    </main>
+  </div>
+</body>
+</html>

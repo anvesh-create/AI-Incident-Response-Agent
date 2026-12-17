@@ -1,0 +1,9 @@
+2026-12-17T09:12:01Z Starting deployment job for service=inventory-api
+2026-12-17T09:12:04Z Runtime: Python 3.13
+2026-12-17T09:12:10Z Installing requirements from requirements.txt
+2026-12-17T09:12:12Z Collecting httpx==0.28.1
+2026-12-17T09:12:13Z ERROR: Cannot install -r requirements.txt because these package versions have conflicting dependencies.
+2026-12-17T09:12:13Z package-a 2.4.0 depends on httpx<0.28
+2026-12-17T09:12:13Z package-b 1.8.2 depends on httpx>=0.28
+2026-12-17T09:12:13Z ERROR: ResolutionImpossible: for help visit https://pip.pypa.io/en/latest/topics/dependency-resolution/
+2026-12-17T09:12:14Z Deployment job failed with exit code 1
