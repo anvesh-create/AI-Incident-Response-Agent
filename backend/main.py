@@ -13,7 +13,7 @@ from typing import Any, Literal
 from uuid import uuid4
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from groq import AsyncGroq
@@ -644,11 +644,12 @@ async def require_api_access_token(request: Request, call_next):
 
 @app.get("/")
 async def index() -> FileResponse:
-    return FileResponse(FRONTEND_DIR / "index.html")
+    return FileResponse(FRONTEND_DIR / "index.html", headers={"Cache-Control": "no-store"})
 
 
 @app.get("/api/health")
-async def health() -> dict[str, Any]:
+async def health(response: Response) -> dict[str, Any]:
+    response.headers["Cache-Control"] = "no-store"
     return {
         "status": "ok",
         "database": "connected",

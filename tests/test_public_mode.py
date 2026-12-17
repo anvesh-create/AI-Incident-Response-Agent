@@ -38,6 +38,17 @@ class PublicModeTests(unittest.TestCase):
         for secret in ("test-workspace-token", "groq-secret-sentinel", "hindsight-secret-sentinel", "private-bank-sentinel"):
             self.assertNotIn(secret, response_text)
 
+    def test_public_frontend_and_mode_bootstrap_are_uncached(self):
+        with patch.dict(os.environ, {"PUBLIC_DEMO_MODE": "true"}, clear=False):
+            page = self.request(path="/")
+            health = self.request(path="/api/health")
+
+        self.assertEqual(page.status_code, 200)
+        self.assertEqual(page.headers.get("Cache-Control"), "no-store")
+        self.assertIn("/static/script.js?v=public-mode-2", page.text)
+        self.assertEqual(health.headers.get("Cache-Control"), "no-store")
+        self.assertTrue(health.json()["public_demo_mode"])
+
     def test_private_mode_requires_workspace_token_but_keeps_health_public(self):
         with patch.dict(os.environ, {"PUBLIC_DEMO_MODE": "false", "APP_ACCESS_TOKEN": "test-workspace-token"}, clear=False):
             health = self.request(path="/api/health")

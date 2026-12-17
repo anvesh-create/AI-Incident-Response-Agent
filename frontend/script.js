@@ -25,7 +25,7 @@ function requestAccessToken(message = "") {
 async function isPublicDemoMode() {
   if (publicDemoMode !== null) return publicDemoMode;
   if (!publicModePromise) {
-    publicModePromise = fetch("/api/health")
+    publicModePromise = fetch("/api/health", { cache: "no-store" })
       .then(response => response.ok ? response.json() : {})
       .then(data => { publicDemoMode = data.public_demo_mode === true; return publicDemoMode; })
       .catch(() => { publicDemoMode = false; return false; });
