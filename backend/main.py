@@ -5,6 +5,7 @@ import hmac
 import os
 import re
 import sqlite3
+import time
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
@@ -50,6 +51,81 @@ EXCEPTION_SIGNATURE = re.compile(r"\b([A-Za-z_][A-Za-z0-9_.]*(?:Error|Exception)
 PYTHON_RUNTIME = re.compile(r"(?i)\bPython\s+(?:version\s+)?([0-9]+(?:\.[0-9]+){1,2})\b")
 MAX_MEMORY_CANDIDATES = 6
 MAX_MEMORY_TEXT_CHARS = 800
+MAX_API_BODY_BYTES = 200 * 1024
+PUBLIC_RATE_WINDOW_SECONDS = 60
+PUBLIC_API_REQUEST_LIMIT = 300
+PUBLIC_EXTERNAL_REQUEST_LIMIT = 12
+PUBLIC_WRITE_REQUEST_LIMIT = 60
+_public_rate_windows: dict[str, tuple[float, int]] = {}
+
+
+def public_demo_enabled() -> bool:
+    return os.getenv("PUBLIC_DEMO_MODE", "false").strip().casefold() == "true"
+
+
+def public_rate_limited(bucket: str, limit: int) -> bool:
+    now = time.monotonic()
+    started, count = _public_rate_windows.get(bucket, (now, 0))
+    if now - started >= PUBLIC_RATE_WINDOW_SECONDS:
+        _public_rate_windows[bucket] = (now, 1)
+        return False
+    if count >= limit:
+        return True
+    _public_rate_windows[bucket] = (started, count + 1)
+    return False
+
+
+class MaxRequestBodySizeMiddleware:
+    """Bound API request bodies before FastAPI parses JSON into memory."""
+
+    def __init__(self, app, max_body_bytes: int = MAX_API_BODY_BYTES):
+        self.app = app
+        self.max_body_bytes = max_body_bytes
+
+    async def __call__(self, scope, receive, send):
+        path = scope.get("path", "")
+        if scope.get("type") != "http" or not path.startswith("/api/") or path == "/api/health":
+            await self.app(scope, receive, send)
+            return
+
+        content_length = next((value for key, value in scope.get("headers", []) if key.lower() == b"content-length"), None)
+        if content_length:
+            try:
+                if int(content_length) > self.max_body_bytes:
+                    await self._too_large(send)
+                    return
+            except ValueError:
+                await self._too_large(send)
+                return
+
+        chunks = bytearray()
+        while True:
+            message = await receive()
+            if message["type"] == "http.disconnect":
+                return
+            chunks.extend(message.get("body", b""))
+            if len(chunks) > self.max_body_bytes:
+                await self._too_large(send)
+                return
+            if not message.get("more_body", False):
+                break
+
+        body = bytes(chunks)
+        replayed = False
+
+        async def replay_receive():
+            nonlocal replayed
+            if not replayed:
+                replayed = True
+                return {"type": "http.request", "body": body, "more_body": False}
+            return await receive()
+
+        await self.app(scope, replay_receive, send)
+
+    async def _too_large(self, send):
+        body = b'{"detail":"Request body exceeds the 200 KiB limit."}'
+        await send({"type": "http.response.start", "status": 413, "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(body)).encode())]})
+        await send({"type": "http.response.body", "body": body})
 
 
 def utc_now() -> str:
@@ -537,6 +613,7 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(title="AI Incident Response Agent", version="1.0.0", lifespan=lifespan)
+app.add_middleware(MaxRequestBodySizeMiddleware)
 app.mount("/static", StaticFiles(directory=FRONTEND_DIR), name="static")
 
 
@@ -544,16 +621,24 @@ app.mount("/static", StaticFiles(directory=FRONTEND_DIR), name="static")
 async def require_api_access_token(request: Request, call_next):
     path = request.url.path
     if path.startswith("/api/") and path != "/api/health":
-        configured_token = os.getenv("APP_ACCESS_TOKEN", "")
-        if not configured_token:
-            return JSONResponse(status_code=503, content={"detail": "API access is not configured."})
-        scheme, separator, supplied_token = request.headers.get("authorization", "").partition(" ")
-        if not separator or scheme.casefold() != "bearer" or not hmac.compare_digest(supplied_token, configured_token):
-            return JSONResponse(
-                status_code=401,
-                content={"detail": "A valid access token is required."},
-                headers={"WWW-Authenticate": "Bearer"},
-            )
+        if public_demo_enabled():
+            if public_rate_limited("api", PUBLIC_API_REQUEST_LIMIT):
+                return JSONResponse(status_code=429, content={"detail": "Public demo request limit reached. Try again shortly."}, headers={"Retry-After": str(PUBLIC_RATE_WINDOW_SECONDS)})
+            if request.method in {"POST", "PATCH", "PUT", "DELETE"} and public_rate_limited("writes", PUBLIC_WRITE_REQUEST_LIMIT):
+                return JSONResponse(status_code=429, content={"detail": "Public demo write limit reached. Try again shortly."}, headers={"Retry-After": str(PUBLIC_RATE_WINDOW_SECONDS)})
+            if path in {"/api/incidents/analyze", "/api/patterns/reflect"} and public_rate_limited("external", PUBLIC_EXTERNAL_REQUEST_LIMIT):
+                return JSONResponse(status_code=429, content={"detail": "Public demo analysis limit reached. Try again shortly."}, headers={"Retry-After": str(PUBLIC_RATE_WINDOW_SECONDS)})
+        else:
+            configured_token = os.getenv("APP_ACCESS_TOKEN", "")
+            if not configured_token:
+                return JSONResponse(status_code=503, content={"detail": "API access is not configured."})
+            scheme, separator, supplied_token = request.headers.get("authorization", "").partition(" ")
+            if not separator or scheme.casefold() != "bearer" or not hmac.compare_digest(supplied_token, configured_token):
+                return JSONResponse(
+                    status_code=401,
+                    content={"detail": "A valid access token is required."},
+                    headers={"WWW-Authenticate": "Bearer"},
+                )
     return await call_next(request)
 
 
@@ -569,6 +654,7 @@ async def health() -> dict[str, Any]:
         "database": "connected",
         "hindsight": "configured" if os.getenv("HINDSIGHT_API_KEY") else "not_configured",
         "groq": "configured" if os.getenv("GROQ_API_KEY") else "not_configured",
+        "public_demo_mode": public_demo_enabled(),
     }
 
 
@@ -725,4 +811,4 @@ async def reflect_patterns(payload: ReflectInput) -> dict[str, Any]:
 
 @app.get("/api/config")
 async def config_status() -> dict[str, Any]:
-    return {"hindsight_configured": bool(os.getenv("HINDSIGHT_API_KEY")), "groq_configured": bool(os.getenv("GROQ_API_KEY")), "hindsight_bank_id": bank_id() if os.getenv("HINDSIGHT_API_KEY") else None}
+    return {"hindsight_configured": bool(os.getenv("HINDSIGHT_API_KEY")), "groq_configured": bool(os.getenv("GROQ_API_KEY"))}

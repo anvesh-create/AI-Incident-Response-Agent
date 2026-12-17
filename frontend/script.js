@@ -2,6 +2,8 @@ const state = { incidents: [], currentId: null, current: null, recalled: [], pen
 let accessToken = "";
 let accessTokenPromise = null;
 let resolveAccessToken = null;
+let publicDemoMode = null;
+let publicModePromise = null;
 const $ = (selector, root = document) => root.querySelector(selector);
 const escapeHTML = (value = "") => String(value).replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]));
 const shortId = id => String(id || "").slice(0, 8).toUpperCase();
@@ -20,8 +22,19 @@ function requestAccessToken(message = "") {
   return accessTokenPromise;
 }
 
+async function isPublicDemoMode() {
+  if (publicDemoMode !== null) return publicDemoMode;
+  if (!publicModePromise) {
+    publicModePromise = fetch("/api/health")
+      .then(response => response.ok ? response.json() : {})
+      .then(data => { publicDemoMode = data.public_demo_mode === true; return publicDemoMode; })
+      .catch(() => { publicDemoMode = false; return false; });
+  }
+  return publicModePromise;
+}
+
 async function api(path, options = {}, mayRetryAuth = true) {
-  const needsToken = path.startsWith("/api/") && path !== "/api/health";
+  const needsToken = path.startsWith("/api/") && path !== "/api/health" && !(await isPublicDemoMode());
   const token = needsToken ? await requestAccessToken() : "";
   const response = await fetch(path, { ...options, headers: { ...(options.body ? { "Content-Type": "application/json" } : {}), ...(needsToken ? { Authorization: `Bearer ${token}` } : {}), ...(options.headers || {}) } });
   const data = await response.json().catch(() => ({}));
