@@ -3,14 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f6f4ef">
-  <title>Incident Response</title>
+  <meta name="theme-color" content="#171923">
+  <meta name="color-scheme" content="light">
+  <title>AI Incident Response Agent</title>
   <link rel="stylesheet" href="/static/style.css">
-  <script src="/static/script.js?v=public-mode-2" defer></script>
+  <script src="/static/script.js?v=public-mode-2&redesign=1" defer></script>
 </head>
 <body>
-  <dialog class="access-dialog" id="access-dialog" aria-labelledby="access-heading">
+  <dialog class="access-dialog" id="access-dialog" aria-labelledby="access-heading" aria-modal="true">
     <form id="access-form">
+      <div class="dialog-mark" aria-hidden="true">IR</div>
       <h2 id="access-heading">Access this workspace</h2>
       <p>Enter the shared workspace token to use the incident API. It stays in memory for this tab.</p>
       <label for="access-token">Workspace token</label>
@@ -19,92 +21,191 @@
       <button class="button button-primary" type="submit">Continue</button>
     </form>
   </dialog>
+
+  <dialog class="more-dialog" id="mobile-more-dialog" aria-labelledby="more-heading" aria-modal="true">
+    <div class="more-dialog-head"><h2 id="more-heading">More workspaces</h2><button class="icon-button" id="close-more" type="button" aria-label="Close menu">×</button></div>
+    <nav class="more-nav" aria-label="More workspaces">
+      <button class="more-nav-item" data-view="memory"><span aria-hidden="true">◈</span> Hindsight Memory Center</button>
+      <button class="more-nav-item" data-view="patterns"><span aria-hidden="true">⌁</span> Patterns &amp; Reflection</button>
+      <button class="more-nav-item" data-view="configuration"><span aria-hidden="true">⚙</span> Configuration</button>
+    </nav>
+  </dialog>
+
   <a class="skip-link" href="#main-content">Skip to main content</a>
   <div class="app-shell">
     <aside class="sidebar" aria-label="Main navigation">
-      <a class="brand" href="#view-incidents" aria-label="Incident Response home">
+      <a class="brand" href="#dashboard" data-home-link aria-label="AI Incident Response Agent home">
         <span class="brand-mark" aria-hidden="true">IR</span>
-        <span><strong>Incident</strong><small>Response</small></span>
+        <span class="brand-copy"><strong>Incident Response</strong><small>AI Incident Response Agent</small></span>
       </a>
       <div class="workspace-label">WORKSPACE</div>
-      <nav class="nav-list">
-        <button class="nav-item active" data-view="incidents" aria-current="page" aria-controls="view-incidents"><span class="nav-symbol" aria-hidden="true">▤</span> Incidents <span class="nav-count" id="incident-count">0</span></button>
-        <button class="nav-item" data-view="new" aria-controls="view-new"><span class="nav-symbol plus" aria-hidden="true">＋</span> New analysis</button>
-        <button class="nav-item" data-view="patterns" aria-controls="view-patterns"><span class="nav-symbol" aria-hidden="true">⌁</span> Patterns</button>
+      <nav class="nav-list" aria-label="Workspaces">
+        <button class="nav-item active" data-view="dashboard" aria-current="page" aria-controls="view-dashboard"><span class="nav-symbol" aria-hidden="true">▦</span><span>Dashboard</span></button>
+        <button class="nav-item" data-view="incidents" aria-controls="view-incidents"><span class="nav-symbol" aria-hidden="true">▤</span><span>Incidents</span><span class="nav-count" id="incident-count">0</span></button>
+        <button class="nav-item" data-view="new" aria-controls="view-new"><span class="nav-symbol plus" aria-hidden="true">＋</span><span>New Analysis</span></button>
+        <button class="nav-item" data-view="memory" aria-controls="view-memory"><span class="nav-symbol" aria-hidden="true">◈</span><span>Hindsight Memory</span></button>
+        <button class="nav-item" data-view="patterns" aria-controls="view-patterns"><span class="nav-symbol" aria-hidden="true">⌁</span><span>Patterns &amp; Reflection</span></button>
+        <button class="nav-item" data-view="configuration" aria-controls="view-configuration"><span class="nav-symbol" aria-hidden="true">⚙</span><span>Configuration</span></button>
       </nav>
       <div class="sidebar-bottom">
-        <div class="connection-title">Configuration</div>
+        <div class="connection-title">Integration configuration</div>
         <div class="connection-row"><span class="status-dot" id="hindsight-dot"></span><span>Hindsight Cloud</span><span class="connection-state" id="hindsight-state">Checking</span></div>
         <div class="connection-row"><span class="status-dot" id="groq-dot"></span><span>Groq</span><span class="connection-state" id="groq-state">Checking</span></div>
-        <p class="sidebar-note">Status shows credential configuration, not live connectivity. Recommendations never change production.</p>
+        <p class="sidebar-note">Configuration only; this does not verify live connectivity.</p>
       </div>
     </aside>
 
-    <main class="main-area" id="main-content">
+    <main class="main-area" id="main-content" tabindex="-1">
       <header class="topbar">
         <div class="mobile-brand"><span class="brand-mark" aria-hidden="true">IR</span><strong>Incident Response</strong></div>
-        <div class="breadcrumb"><span>Workspace</span><span class="crumb-slash">/</span><strong id="breadcrumb-current">Incidents</strong></div>
-        <button class="button button-primary top-action" data-view="new">＋ <span>New analysis</span></button>
+        <div class="breadcrumb"><span>Workspace</span><span class="crumb-slash">/</span><strong id="breadcrumb-current">Dashboard</strong></div>
+        <button class="button button-primary top-action" data-view="new"><span aria-hidden="true">＋</span> <span>Analyze deployment logs</span></button>
       </header>
 
-      <div id="notice" class="notice" role="status" hidden></div>
+      <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
 
-      <section id="view-incidents" class="view active" aria-labelledby="incidents-heading">
+      <section id="view-dashboard" class="view active" aria-labelledby="dashboard-heading">
         <div class="page-heading">
-          <div><div class="eyebrow">OPERATIONS</div><h1 id="incidents-heading">Incidents</h1><p class="subheading">Review deployment failures and what your team learned from them.</p></div>
-          <button class="button button-primary" data-view="new">＋ Analyze logs</button>
+          <div><div class="eyebrow">OPERATIONS OVERVIEW</div><h1 id="dashboard-heading">Dashboard</h1><p class="subheading">A current view of deployment incidents and investigation activity.</p></div>
+          <button class="button button-primary desktop-action" data-view="new"><span aria-hidden="true">＋</span> Analyze deployment logs</button>
+        </div>
+        <div class="section-toolbar"><span class="section-kicker">INCIDENT STATUS</span><div class="section-tools"><span class="data-scope" id="dashboard-scope">Loading incident records…</span><button class="text-button" type="button" data-retry-incidents>Refresh <span aria-hidden="true">↻</span></button></div></div>
+        <div class="metric-grid" id="dashboard-metrics" aria-live="polite">
+          <article class="metric-card"><span class="metric-label">Total incidents</span><strong id="metric-total">—</strong><span class="metric-detail">Latest records returned</span></article>
+          <article class="metric-card"><span class="metric-label">Investigating</span><strong class="metric-value warning-text" id="metric-investigating">—</strong><span class="metric-detail">Open investigations</span></article>
+          <article class="metric-card"><span class="metric-label">Resolved</span><strong class="metric-value success-text" id="metric-resolved">—</strong><span class="metric-detail">User-confirmed outcomes</span></article>
+          <article class="metric-card"><span class="metric-label">Unresolved</span><strong class="metric-value error-text" id="metric-unresolved">—</strong><span class="metric-detail">Recorded as unresolved</span></article>
+        </div>
+        <div class="dashboard-grid">
+          <section class="content-panel dashboard-panel">
+            <div class="content-panel-head"><div><h2>Recent incidents</h2><p>Latest records returned by the incident API.</p></div><button class="text-button" data-view="incidents">View all <span aria-hidden="true">→</span></button></div>
+            <div id="dashboard-recent" class="dashboard-list"><p class="loading-state">Loading incidents…</p></div>
+          </section>
+          <section class="content-panel dashboard-panel">
+            <div class="content-panel-head"><div><h2>Recent analysis</h2><p>Root-cause summaries from saved investigations.</p></div></div>
+            <div id="dashboard-analysis" class="analysis-list"><p class="loading-state">Loading analysis…</p></div>
+          </section>
+        </div>
+        <section class="content-panel integration-panel">
+          <div class="content-panel-head"><div><h2>Integration configuration</h2><p>Credential configuration is not a live connectivity check.</p></div><button class="text-button" data-view="configuration">Configuration <span aria-hidden="true">→</span></button></div>
+          <div class="integration-grid">
+            <div class="integration-status"><span class="integration-icon groq-icon" aria-hidden="true">G</span><div><strong>Groq</strong><span id="dashboard-groq-state">Checking configuration…</span></div><span class="status-dot" id="dashboard-groq-dot"></span></div>
+            <div class="integration-status"><span class="integration-icon hindsight-icon" aria-hidden="true">H</span><div><strong>Hindsight Cloud</strong><span id="dashboard-hindsight-state">Checking configuration…</span></div><span class="status-dot" id="dashboard-hindsight-dot"></span></div>
+          </div>
+        </section>
+        <div class="dashboard-error" id="dashboard-error" role="status" hidden></div>
+      </section>
+
+      <section id="view-incidents" class="view" aria-labelledby="incidents-heading" hidden>
+        <div class="page-heading">
+          <div><div class="eyebrow">INVESTIGATION QUEUE</div><h1 id="incidents-heading">Incidents</h1><p class="subheading">Review deployment failures, evidence, and recorded outcomes.</p></div>
+          <button class="button button-primary desktop-action" data-view="new"><span aria-hidden="true">＋</span> Analyze logs</button>
         </div>
         <div class="toolbar">
           <label class="searchbox"><span aria-hidden="true">⌕</span><input id="incident-search" type="search" placeholder="Search incidents" aria-label="Search incidents"></label>
           <label class="filter-control"><span class="visually-hidden">Filter by status</span><select id="incident-status-filter" aria-label="Filter incidents by status"><option value="all">All statuses</option><option value="investigating">Investigating</option><option value="resolved">Resolved</option><option value="unresolved">Unresolved</option></select></label>
-          <span id="incident-summary" class="toolbar-meta">Loading incidents…</span>
+          <span id="incident-summary" class="toolbar-meta">Loading incident history…</span><button class="text-button refresh-button" type="button" data-retry-incidents>Refresh</button>
         </div>
         <div class="table-wrap" id="incident-table-view">
           <table class="incident-table" aria-label="Incidents">
-            <thead><tr><th>INCIDENT</th><th>PROVIDER</th><th>LIKELY CAUSE</th><th>STATUS</th><th>UPDATED</th></tr></thead>
+            <thead><tr><th scope="col">INCIDENT</th><th scope="col">PROVIDER</th><th scope="col">LIKELY CAUSE</th><th scope="col">STATUS</th><th scope="col">UPDATED</th></tr></thead>
             <tbody id="incident-rows"><tr><td colspan="5" class="empty-row">Loading incident history…</td></tr></tbody>
           </table>
         </div>
         <div id="incident-card-list" class="incident-card-list" aria-label="Incidents on small screens"></div>
+        <div id="incident-error" class="inline-error" role="alert" hidden></div>
       </section>
 
-      <section id="view-new" class="view" aria-labelledby="new-heading">
+      <section id="view-new" class="view" aria-labelledby="new-heading" hidden>
         <div class="page-heading compact-heading">
-          <div><div class="eyebrow">INVESTIGATION</div><h1 id="new-heading">Analyze a deployment failure</h1><p class="subheading">Hindsight recalls related incidents before Groq reviews the redacted logs.</p></div>
+          <div><div class="eyebrow">INVESTIGATION</div><h1 id="new-heading">Analyze deployment logs</h1><p class="subheading">Hindsight recalls related experience before Groq reviews redacted logs.</p></div>
         </div>
         <form id="analysis-form" class="form-panel">
+          <div class="form-section-heading"><div><h2>Deployment context</h2><p>Add enough context to make the failure useful to investigate.</p></div><span class="form-required-note"><span aria-hidden="true">*</span> Required</span></div>
           <div class="form-grid">
-            <label>Service or repository <input name="service" maxlength="120" placeholder="e.g. payments-api"></label>
-            <label>CI provider <input name="provider" maxlength="80" placeholder="e.g. GitHub Actions"></label>
-            <label>Deployment or build <input name="deployment" maxlength="160" placeholder="e.g. build #1842"></label>
-            <label>Commit SHA <input name="commit_sha" maxlength="120" placeholder="Optional"></label>
+            <label for="analysis-service">Service or repository <span class="optional-label">Optional</span><input id="analysis-service" name="service" maxlength="120" placeholder="e.g. payments-api"></label>
+            <label for="analysis-provider">CI provider <span class="optional-label">Optional</span><input id="analysis-provider" name="provider" maxlength="80" placeholder="e.g. GitHub Actions"></label>
+            <label for="analysis-deployment">Deployment or build <span class="optional-label">Optional</span><input id="analysis-deployment" name="deployment" maxlength="160" placeholder="e.g. build #1842"></label>
+            <label for="analysis-commit">Commit SHA <span class="optional-label">Optional</span><input id="analysis-commit" name="commit_sha" maxlength="120" placeholder="Optional"></label>
           </div>
-          <label class="logs-label">Failure logs <span>Paste the relevant job output. Secret-like values are redacted before storage and external requests.</span>
-            <textarea name="logs" required minlength="10" maxlength="150000" rows="15" placeholder="Paste CI/CD deployment logs here…"></textarea>
+          <label class="logs-label" for="analysis-logs">Failure logs <span class="required-mark" aria-hidden="true">*</span>
+            <span class="field-help">Paste the relevant job output. Secret-like values are redacted before local storage and external requests.</span>
+            <textarea id="analysis-logs" name="logs" required minlength="10" maxlength="150000" rows="15" aria-describedby="log-help log-character-count" placeholder="Paste CI/CD deployment logs here…"></textarea>
           </label>
-          <div class="form-footer"><span class="helper-text"><span id="log-character-count">0</span> / 150,000 characters. Review logs for sensitive data before submitting.</span><button class="button button-primary" type="submit" id="analyze-button">Recall history &amp; analyze</button></div>
+          <div class="form-footer"><span class="helper-text" id="log-help"><span id="log-character-count">0</span> / 150,000 characters · Review logs for sensitive data before submitting.</span><button class="button button-primary" type="submit" id="analyze-button"><span aria-hidden="true">⌕</span> Recall history &amp; analyze</button></div>
         </form>
+        <div class="advisory-banner"><span class="advisory-icon" aria-hidden="true">i</span><p>Recommendations are advisory. The application does not deploy, roll back, or modify production systems.</p></div>
       </section>
 
-      <section id="view-detail" class="view" aria-labelledby="detail-title">
+      <section id="view-detail" class="view" aria-labelledby="detail-title" hidden>
         <div id="incident-detail"></div>
       </section>
 
-      <section id="view-patterns" class="view" aria-labelledby="patterns-heading">
-        <div class="page-heading compact-heading">
-          <div><div class="eyebrow">TEAM LEARNING</div><h1 id="patterns-heading">Patterns</h1><p class="subheading">Ask Hindsight to synthesize recurring failures, confirmed fixes, and unsuccessful attempts.</p></div>
+      <section id="view-memory" class="view" aria-labelledby="memory-heading" hidden>
+        <div class="page-heading">
+          <div><div class="eyebrow">LONG-TERM INCIDENT CONTEXT</div><h1 id="memory-heading">Hindsight Memory Center</h1><p class="subheading">Recall history: records returned by Hindsight Recall and saved with incident analyses.</p></div>
         </div>
-        <div class="patterns-panel">
-          <div class="panel-heading"><div><h2>Reflect over incident memory</h2><p>This runs only when you request it. Results come from Hindsight Cloud.</p></div><span class="memory-label"><span class="status-dot" id="patterns-dot"></span> Hindsight</span></div>
-          <label class="logs-label">Question
-            <textarea id="patterns-query" rows="3">What recurring CI/CD failure patterns, confirmed fixes, and failed troubleshooting attempts should the team know about?</textarea>
-          </label>
-          <div class="form-footer"><span class="helper-text">Reflect may take a little longer while it gathers supporting memories.</span><button class="button button-primary" id="reflect-button">Run reflect</button></div>
-          <div id="reflect-result" class="reflect-result" hidden></div>
+        <div class="notice-banner info-banner"><span class="advisory-icon" aria-hidden="true">i</span><p>This is not a complete Hindsight bank inventory. It shows recall snapshots available in the latest incident records returned by the API. It does not claim which records were retained by this application.</p></div>
+        <div class="memory-toolbar">
+          <label class="memory-search"><span aria-hidden="true">⌕</span><input id="memory-search" type="search" placeholder="Search recalled records" aria-label="Search recalled records"></label>
+          <div class="memory-tabs" role="tablist" aria-label="Filter memory outcome">
+            <button class="memory-tab active" id="memory-tab-all" role="tab" aria-selected="true" aria-controls="memory-records" data-memory-filter="all">All <span id="memory-count-all">0</span></button>
+            <button class="memory-tab" id="memory-tab-confirmed" role="tab" aria-selected="false" aria-controls="memory-records" data-memory-filter="confirmed_resolution">Confirmed resolutions <span id="memory-count-confirmed">0</span></button>
+            <button class="memory-tab" id="memory-tab-failed" role="tab" aria-selected="false" aria-controls="memory-records" data-memory-filter="failed_attempt">Failed attempts <span id="memory-count-failed">0</span></button>
+            <button class="memory-tab" id="memory-tab-unverified" role="tab" aria-selected="false" aria-controls="memory-records" data-memory-filter="unverified">Unverified <span id="memory-count-unverified">0</span></button>
+          </div>
+        </div>
+        <div id="memory-records" class="memory-record-list" role="tabpanel" aria-labelledby="memory-tab-all"><p class="loading-state">Loading recall history…</p></div>
+        <div id="memory-error" class="inline-error" role="alert" hidden></div>
+      </section>
+
+      <section id="view-patterns" class="view" aria-labelledby="patterns-heading" hidden>
+        <div class="page-heading compact-heading">
+          <div><div class="eyebrow">TEAM LEARNING</div><h1 id="patterns-heading">Patterns &amp; Reflection</h1><p class="subheading">Ask Hindsight to synthesize recurring failures, confirmed fixes, and unsuccessful attempts.</p></div>
+        </div>
+        <div class="patterns-layout">
+          <div class="patterns-panel">
+            <div class="panel-heading"><div><h2>Reflect over incident memory</h2><p>Reflect runs only when you request it. Results come from Hindsight Cloud.</p></div><span class="memory-label"><span class="status-dot" id="patterns-dot"></span> Hindsight</span></div>
+            <label class="logs-label" for="patterns-query">Question
+              <textarea id="patterns-query" rows="3">What recurring CI/CD failure patterns, confirmed fixes, and failed troubleshooting attempts should the team know about?</textarea>
+            </label>
+            <div class="form-footer"><span class="helper-text">The response may include supporting memory text and type.</span><button class="button button-primary" id="reflect-button" type="button">Run Reflect</button></div>
+          </div>
+          <div class="patterns-disclosure"><span class="disclosure-mark" aria-hidden="true">i</span><div><strong>Evidence boundaries</strong><p>Reflection is separate from current incident findings. The current API provides supporting text and type, but may not provide IDs or full provenance.</p></div></div>
+          <div id="reflect-error" class="inline-error" role="alert" hidden></div>
+          <section id="reflect-result" class="reflect-result content-panel" aria-live="polite" hidden></section>
         </div>
       </section>
-      <footer class="app-footer">AI Incident Response Agent <span>·</span> Human-reviewed recommendations</footer>
+
+      <section id="view-configuration" class="view" aria-labelledby="configuration-heading" hidden>
+        <div class="page-heading compact-heading">
+          <div><div class="eyebrow">APPLICATION STATUS</div><h1 id="configuration-heading">Configuration</h1><p class="subheading">Read-only access mode and integration configuration reported by the backend.</p></div><button class="button" id="configuration-refresh" type="button">Refresh status</button>
+        </div>
+        <div class="configuration-grid">
+          <section class="content-panel configuration-panel">
+            <div class="content-panel-head"><div><h2>Application access</h2><p>Current backend access mode.</p></div><span class="status-pill unknown" id="access-mode-badge">Unknown</span></div>
+            <div class="configuration-row"><div><strong>Public demo mode</strong><p>When enabled, workspace-token authentication is bypassed for API requests subject to server-side limits.</p></div><span class="configuration-value" id="public-mode-value">Unknown</span></div>
+            <div class="configuration-row"><div><strong>Workspace token</strong><p>Required by the frontend when public demo mode is disabled.</p></div><span class="configuration-value" id="token-mode-value">Unknown</span></div>
+          </section>
+          <section class="content-panel configuration-panel">
+            <div class="content-panel-head"><div><h2>Integrations</h2><p>Credential presence only; live connectivity is not verified here.</p></div></div>
+            <div class="configuration-row"><div class="configuration-name"><span class="integration-icon groq-icon" aria-hidden="true">G</span><div><strong>Groq</strong><p>Structured CI/CD log analysis.</p></div></div><span class="status-pill unknown" id="configuration-groq">Unknown</span></div>
+            <div class="configuration-row"><div class="configuration-name"><span class="integration-icon hindsight-icon" aria-hidden="true">H</span><div><strong>Hindsight Cloud</strong><p>Incident retain, recall, and user-requested reflect.</p></div></div><span class="status-pill unknown" id="configuration-hindsight">Unknown</span></div>
+          </section>
+          <div class="security-note"><span class="disclosure-mark" aria-hidden="true">✓</span><div><strong>Credentials stay server-side</strong><p>This workspace does not expose or edit API keys, environment values, or workspace tokens. Configuration cannot be changed through the current API.</p></div></div>
+        </div>
+        <div id="configuration-error" class="inline-error" role="alert" hidden></div>
+      </section>
+
+      <footer class="app-footer">AI Incident Response Agent <span>·</span> Remember Every Incident. Resolve the Next One Smarter.</footer>
     </main>
   </div>
+
+  <nav class="mobile-nav" aria-label="Primary mobile navigation">
+    <button class="mobile-nav-item" data-view="dashboard"><span aria-hidden="true">▦</span>Dashboard</button>
+    <button class="mobile-nav-item" data-view="incidents"><span aria-hidden="true">▤</span>Incidents</button>
+    <button class="mobile-nav-item mobile-nav-primary" data-view="new"><span aria-hidden="true">＋</span>New analysis</button>
+    <button class="mobile-nav-item" id="mobile-more-button" type="button" aria-haspopup="dialog" aria-controls="mobile-more-dialog"><span aria-hidden="true">···</span>More</button>
+  </nav>
 </body>
 </html>
